@@ -54,7 +54,59 @@
       font-weight: 600;
       border: none;
     }
+    input[type="text"], select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.9rem;
+      width: 100%;
+    }
     main { max-width: 1200px; margin: 0 auto; padding: 28px 32px 64px; }
+    .disclosure {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-left: 5px solid var(--warn);
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+    }
+    .disclosure strong { color: #fde68a; }
+    .roster-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 22px;
+    }
+    .tab-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #062022;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    .tab-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+    .upload-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+    .status-line {
+      margin-top: 10px;
+      font-size: 0.88rem;
+      color: #5eead4;
+    }
     .kpis {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -111,9 +163,9 @@
     li { margin-bottom: 6px; }
     .muted { color: var(--muted); font-size: 0.9rem; }
     @media print {
-      .actions { display: none; }
+      .actions, .upload-row { display: none; }
       body { background: #fff; color: #111; }
-      .card, header { background: #fff; color: #111; border-color: #ccc; }
+      .card, header, .roster-panel, .disclosure { background: #fff; color: #111; border-color: #ccc; }
     }
   </style>
 </head>
@@ -125,20 +177,66 @@
     </div>
     <div class="actions">
       <button class="primary" onclick="copyScript()">Copy Consent Script</button>
-      <button onclick="resetChecklist()">Reset Checklist</button>
+      <button onclick="exportAffirmations()">Export Affirmations JSON</button>
+      <button onclick="resetChecklist()">Reset Active Nurse Checklist</button>
       <button onclick="window.print()">Print / Save PDF</button>
     </div>
   </header>
   <main>
+    <section class="disclosure" role="region" aria-label="Mandatory Nurse Affirmation Disclosure">
+      <strong>MANDATORY DEPLOYMENT AFFIRMATION &amp; DISCLOSURE:</strong>
+      By selecting your name (or manually entering it if newly deployed) and ticking each item on the A-to-Z SOP checklist below, you formally affirm that you have <strong>read, reviewed, and understood every instruction one by one</strong> prior to PGx field collection. Do not skip or batch-tick steps; unresolved kit or consent discrepancies must be escalated to your supervisor before specimen collection.
+    </section>
+
+    <section class="roster-panel" aria-label="Deployed Nurse Roster and Manual Entry">
+      <div class="tab-bar" role="tablist">
+        <button id="tabSelectBtn" class="tab-btn active" role="tab" aria-selected="true" onclick="switchTab('select')">1. Deployed Nurses (Dropdown &amp; Search)</button>
+        <button id="tabManualBtn" class="tab-btn" role="tab" aria-selected="false" onclick="switchTab('manual')">2. Add Nurse Manually (Search &amp; Register)</button>
+      </div>
+
+      <div id="tabSelectPanel" class="tab-grid">
+        <div>
+          <label for="selectSearch" class="muted">Search Deployed Nurse</label>
+          <input id="selectSearch" type="text" placeholder="Type part of a nurse's name to filter..." oninput="renderDropdown()" />
+        </div>
+        <div>
+          <label for="nurseDropdown" class="muted">Deployed Nurse Roster</label>
+          <select id="nurseDropdown" onchange="setActiveNurse(this.value, 'dropdown')"></select>
+        </div>
+      </div>
+
+      <div id="tabManualPanel" class="tab-grid" style="display:none;">
+        <div>
+          <label for="manualSearch" class="muted">Search Existing Roster First (Avoid Duplicates)</label>
+          <input id="manualSearch" type="text" placeholder="Search name before adding..." oninput="renderManualMatches()" />
+          <div id="manualMatches" class="muted" style="margin-top:6px;"></div>
+        </div>
+        <div>
+          <label for="manualNurseInput" class="muted">New Deployed Nurse Full Name &amp; Credential</label>
+          <input id="manualNurseInput" type="text" placeholder="e.g., Sofia Navarro, RN" onkeydown="if(event.key==='Enter') addNurseManually()" />
+        </div>
+        <div>
+          <button class="primary" onclick="addNurseManually()">Add &amp; Select Nurse</button>
+        </div>
+      </div>
+
+      <div class="upload-row">
+        <label for="rosterFileInput" class="muted"><strong>Upload / Update Nurse Roster (.csv, .txt, .json):</strong></label>
+        <input id="rosterFileInput" type="file" accept=".csv,.txt,.json" onchange="handleRosterUpload(event)" />
+        <button onclick="downloadRosterTemplate()">Download Roster Template</button>
+      </div>
+      <div id="rosterStatus" class="status-line">Active nurse: None selected — select or add a nurse to record checklist affirmations.</div>
+    </section>
+
     <section class="kpis">
       <div class="card"><div class="kpi-label">Enrolled Network</div><div class="kpi-val">~1,500</div><div class="muted">Nursing homes (CMS guidelines)</div></div>
       <div class="card"><div class="kpi-label">Target Collection</div><div class="kpi-val">80–90%</div><div class="muted">Prioritize valid consent over volume</div></div>
       <div class="card"><div class="kpi-label">Oral Restriction</div><div class="kpi-val">30 min</div><div class="muted">No eating, drinking, or smoking</div></div>
-      <div class="card"><div class="kpi-label">Checklist Progress</div><div class="kpi-val" id="progressText">0 / 12</div><div class="muted" id="progressPct">0% complete</div></div>
+      <div class="card"><div class="kpi-label">Active Nurse Affirmation</div><div class="kpi-val" id="progressText">0 / 12</div><div class="muted" id="progressPct">0% affirmed</div></div>
     </section>
 
     <section class="card">
-      <h2>End-to-End A-to-Z SOP Checklist</h2>
+      <h2>End-to-End A-to-Z SOP Checklist (Individual Step Affirmation)</h2>
       <div id="checklist"></div>
     </section>
 
@@ -206,38 +304,223 @@
       ["11. Facility Checkout & PCC", "Confirm EMR/PCC order reminder, share status, obtain checkout sign-off.", "MANDATORY"],
       ["12. Direct UPS Drop-Off", "Hand to UPS Store staff (no drop box) and send tracking receipt photo.", "CRITICAL"]
     ];
-    const container = document.getElementById("checklist");
-    const storageKey = "medmor_pgx_steps_v1";
-    let state = JSON.parse(localStorage.getItem(storageKey) || "{}");
-    function render() {
+
+    const ROSTER_KEY = "medmor_pgx_roster_v1";
+    const AFFIRM_KEY = "medmor_pgx_affirmations_v1";
+    const ACTIVE_KEY = "medmor_pgx_active_nurse_v1";
+
+    let roster = JSON.parse(localStorage.getItem(ROSTER_KEY) || "null") || [];
+    let affirmations = JSON.parse(localStorage.getItem(AFFIRM_KEY) || "{}");
+    let activeNurse = localStorage.getItem(ACTIVE_KEY) || "";
+
+    function saveRoster() {
+      roster = [...new Set(roster.map(n => n.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      localStorage.setItem(ROSTER_KEY, JSON.stringify(roster));
+    }
+
+    async function seedRosterFromRepo() {
+      if (roster.length > 0) return;
+      try {
+        const res = await fetch("./nurses.json", { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.nurses)) {
+            roster = data.nurses;
+            saveRoster();
+          }
+        }
+      } catch (_) {}
+    }
+
+    function switchTab(mode) {
+      const isSelect = mode === "select";
+      document.getElementById("tabSelectBtn").classList.toggle("active", isSelect);
+      document.getElementById("tabManualBtn").classList.toggle("active", !isSelect);
+      document.getElementById("tabSelectBtn").setAttribute("aria-selected", String(isSelect));
+      document.getElementById("tabManualBtn").setAttribute("aria-selected", String(!isSelect));
+      document.getElementById("tabSelectPanel").style.display = isSelect ? "grid" : "none";
+      document.getElementById("tabManualPanel").style.display = isSelect ? "none" : "grid";
+      if (!isSelect) renderManualMatches();
+    }
+
+    function renderDropdown() {
+      const q = (document.getElementById("selectSearch").value || "").trim().toLowerCase();
+      const sel = document.getElementById("nurseDropdown");
+      const matches = roster.filter(n => n.toLowerCase().includes(q));
+      sel.innerHTML = `<option value="">-- Choose deployed nurse (${matches.length} shown) --</option>` +
+        matches.map(n => `<option value="${escapeAttr(n)}" ${n === activeNurse ? "selected" : ""}>${escapeHtml(n)}</option>`).join("");
+    }
+
+    function renderManualMatches() {
+      const q = (document.getElementById("manualSearch").value || "").trim().toLowerCase();
+      const box = document.getElementById("manualMatches");
+      if (!q) {
+        box.textContent = `${roster.length} nurses currently in roster.`;
+        return;
+      }
+      const matches = roster.filter(n => n.toLowerCase().includes(q));
+      box.textContent = matches.length
+        ? `Existing matches: ${matches.slice(0, 5).join(" • ")}`
+        : "No matching name found — safe to add as new nurse.";
+    }
+
+    function setActiveNurse(name, source) {
+      activeNurse = (name || "").trim();
+      localStorage.setItem(ACTIVE_KEY, activeNurse);
+      if (activeNurse && !roster.includes(activeNurse)) {
+        roster.push(activeNurse);
+        saveRoster();
+      }
+      renderDropdown();
+      renderChecklist();
+      updateStatusLine(source ? `Active nurse: ${activeNurse} (via ${source})` : "");
+    }
+
+    function addNurseManually() {
+      const input = document.getElementById("manualNurseInput");
+      const name = (input.value || "").trim();
+      if (!name) return;
+      if (!roster.includes(name)) {
+        roster.push(name);
+        saveRoster();
+      }
+      input.value = "";
+      document.getElementById("selectSearch").value = "";
+      setActiveNurse(name, "manual entry");
+      switchTab("select");
+    }
+
+    function handleRosterUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const raw = String(reader.result || "");
+        let imported = [];
+        if (file.name.toLowerCase().endsWith(".json")) {
+          try {
+            const parsed = JSON.parse(raw);
+            imported = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.nurses) ? parsed.nurses : []);
+          } catch (_) {
+            updateStatusLine("Invalid JSON roster file.");
+            return;
+          }
+        } else {
+          imported = raw.split(/\r?\n/)
+            .map(line => line.split(",")[0].replace(/^"|"$/g, "").trim())
+            .filter(line => line && line.toLowerCase() !== "name" && line.toLowerCase() !== "nurse");
+        }
+        const before = roster.length;
+        roster = [...roster, ...imported];
+        saveRoster();
+        renderDropdown();
+        renderManualMatches();
+        updateStatusLine(`Roster updated from ${file.name}: ${roster.length} total nurses (${Math.max(0, roster.length - before)} newly added).`);
+      };
+      reader.readAsText(file);
+    }
+
+    function downloadRosterTemplate() {
+      const csv = "name\nElena Reyes, RN\nMarcus Villanueva, RN\n";
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "medmor-pgx-nurses-template.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function updateStatusLine(msg) {
+      const el = document.getElementById("rosterStatus");
+      if (msg) {
+        el.textContent = msg;
+        return;
+      }
+      if (!activeNurse) {
+        el.textContent = `Active nurse: None selected — ${roster.length} nurses in roster.`;
+        return;
+      }
+      const rec = affirmations[activeNurse];
+      const stamp = rec && rec.updatedAt ? ` • Last affirmed: ${new Date(rec.updatedAt).toLocaleString()}` : "";
+      el.textContent = `Active nurse: ${activeNurse}${stamp}`;
+    }
+
+    function renderChecklist() {
+      const container = document.getElementById("checklist");
       container.innerHTML = "";
+      const nurseRecord = activeNurse ? (affirmations[activeNurse] || { steps: {} }) : { steps: {} };
+      const stepMap = nurseRecord.steps || {};
       let done = 0;
+
       steps.forEach(([title, desc, tier], i) => {
-        const checked = !!state[i];
+        const checked = !!stepMap[i];
         if (checked) done++;
         const cls = tier === "CRITICAL" ? "badge danger" : "badge";
         const row = document.createElement("label");
         row.className = "step";
-        row.innerHTML = `<input type="checkbox" ${checked ? "checked" : ""} /><div><strong>${title}</strong><span class="${cls}">${tier}</span><div class="muted">${desc}</div></div>`;
+        row.innerHTML = `<input type="checkbox" ${checked ? "checked" : ""} /><div><strong>${escapeHtml(title)}</strong><span class="${cls}">${tier}</span><div class="muted">${escapeHtml(desc)}</div></div>`;
         row.querySelector("input").addEventListener("change", (e) => {
-          state[i] = e.target.checked;
-          localStorage.setItem(storageKey, JSON.stringify(state));
-          render();
+          if (!activeNurse) {
+            e.target.checked = false;
+            alert("Please select or manually add your nurse name at the top before affirming SOP steps.");
+            return;
+          }
+          affirmations[activeNurse] = affirmations[activeNurse] || { steps: {}, updatedAt: null };
+          affirmations[activeNurse].steps[i] = e.target.checked;
+          affirmations[activeNurse].updatedAt = new Date().toISOString();
+          localStorage.setItem(AFFIRM_KEY, JSON.stringify(affirmations));
+          renderChecklist();
+          updateStatusLine();
         });
         container.appendChild(row);
       });
+
       document.getElementById("progressText").textContent = `${done} / ${steps.length}`;
-      document.getElementById("progressPct").textContent = `${Math.round((done / steps.length) * 100)}% complete`;
+      document.getElementById("progressPct").textContent = `${Math.round((done / steps.length) * 100)}% affirmed${activeNurse ? " (" + activeNurse + ")" : ""}`;
     }
+
     function resetChecklist() {
-      state = {};
-      localStorage.removeItem(storageKey);
-      render();
+      if (!activeNurse) return;
+      delete affirmations[activeNurse];
+      localStorage.setItem(AFFIRM_KEY, JSON.stringify(affirmations));
+      renderChecklist();
+      updateStatusLine();
     }
+
+    function exportAffirmations() {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        rosterCount: roster.length,
+        affirmations
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "medmor-pgx-nurse-affirmations.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
     function copyScript() {
       navigator.clipboard?.writeText(document.getElementById("scriptBox").textContent);
     }
-    render();
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+    }
+    function escapeAttr(s) {
+      return escapeHtml(s);
+    }
+
+    (async function init() {
+      await seedRosterFromRepo();
+      renderDropdown();
+      renderManualMatches();
+      renderChecklist();
+      updateStatusLine();
+    })();
   </script>
 </body>
 </html>
